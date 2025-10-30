@@ -17,6 +17,10 @@ import sendIcon from '../../assets/images/Send.png'
 import defaultRecipientAvatar from '../../assets/images/atom_avatar_default.png'
 import spaceBarIcon from '../../assets/images/Space-bar.png'
 import balanceIcon from '../../assets/images/atom_thumbnail.png'
+import {
+  trackTransferQuote,
+  trackTransferConfirm
+} from '../../utils/tracking'
 import './index.scss'
 
 interface SelectorOption {
@@ -759,6 +763,13 @@ export default function TransferPage() {
   }
 
   const closeAmountSheet = () => {
+    const previousStage = sheetState.stage
+    trackTransferConfirm({
+      stage: previousStage,
+      action: 'close',
+      amount,
+      operator: operatorOptions[operatorIndex]?.value
+    })
     setCashoutQuote(null)
     setSheetState({ isOpen: false, stage: 'amount' })
   }
@@ -812,6 +823,7 @@ export default function TransferPage() {
     Taro.showLoading({ title: 'Calcul des frais...' })
 
     try {
+      const selectedCountryOption = countryOptions[countryIndex] ?? countryOptions[0]
       const response = await initiateCashout({
         amount: amountValue,
         mno: mnoValue,
@@ -819,9 +831,25 @@ export default function TransferPage() {
         walletDestination: destination
       })
 
+      trackTransferQuote('success', {
+        amount: amountValue,
+        operator: selectedOperator?.value,
+        operatorLabel: selectedOperator?.label,
+        country: selectedCountryOption?.value,
+        destination,
+        responseStatus: response?.status
+      })
+
       setCashoutQuote(response)
       setSheetState({ isOpen: true, stage: 'summary' })
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      trackTransferQuote('error', {
+        amount: Number(amount),
+        operator: operatorOptions[operatorIndex]?.value,
+        destination,
+        message: errorMessage
+      })
       console.error('Erreur lors du calcul des frais:', error)
       Taro.showToast({
         title: 'Impossible de calculer les frais',
@@ -835,6 +863,16 @@ export default function TransferPage() {
   }
 
   const confirmTransfer = () => {
+    trackTransferConfirm({
+      stage: 'summary_confirm',
+      amount,
+      operator: operatorOptions[operatorIndex]?.value,
+      reference:
+        cashoutQuote?.transaction?.issuerTrxRef ??
+        cashoutQuote?.transaction?.txnId ??
+        cashoutQuote?.transaction?.code,
+      fees: cashoutQuote?.fees?.feesPayerPaid
+    })
     setSheetState({ isOpen: false, stage: 'amount' })
   }
 
@@ -869,6 +907,12 @@ export default function TransferPage() {
     }
 
     setCashoutQuote(null)
+    trackTransferConfirm({
+      stage: 'form_valid',
+      amount,
+      operator: operatorOptions[operatorIndex]?.value,
+      country: countryOptions[countryIndex]?.value
+    })
     openAmountSheet()
   }
 
@@ -986,6 +1030,16 @@ export default function TransferPage() {
         onKeyboardDelete={removeAmountDigit}
         onKeyboardSubmit={submitAmount}
         onBack={() => {
+          trackTransferConfirm({
+            stage: 'summary_modify',
+            action: 'back_to_form',
+            amount,
+            operator: operatorOptions[operatorIndex]?.value,
+            reference:
+              cashoutQuote?.transaction?.issuerTrxRef ??
+              cashoutQuote?.transaction?.txnId ??
+              cashoutQuote?.transaction?.code
+          })
           setCashoutQuote(null)
           setSheetState({ isOpen: false, stage: 'amount' })
         }}

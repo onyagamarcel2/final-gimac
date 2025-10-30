@@ -17,6 +17,10 @@ import sendIcon from '../../assets/images/Send.png'
 import defaultRecipientAvatar from '../../assets/images/atom_avatar_default.png'
 import spaceBarIcon from '../../assets/images/Space-bar.png'
 import balanceIcon from '../../assets/images/atom_thumbnail.png'
+import {
+  trackMerchantQuote,
+  trackMerchantConfirm
+} from '../../utils/tracking'
 import './index.scss'
 
 interface SelectorOption {
@@ -759,6 +763,13 @@ export default function PaymentPage() {
   }
 
   const closeAmountSheet = () => {
+    const previousStage = sheetState.stage
+    trackMerchantConfirm({
+      stage: previousStage,
+      action: 'close',
+      amount,
+      operator: operatorOptions[operatorIndex]?.value
+    })
     setPaymentQuote(null)
     setSheetState({ isOpen: false, stage: 'amount' })
   }
@@ -812,6 +823,7 @@ export default function PaymentPage() {
     Taro.showLoading({ title: 'Calcul des frais...' })
 
     try {
+      const selectedCountryOption = countryOptions[countryIndex] ?? countryOptions[0]
       const response = await initiateMerchantPayment({
         amount: amountValue,
         mno: mnoValue,
@@ -820,9 +832,25 @@ export default function PaymentPage() {
         useWebBearer: false
       })
 
+      trackMerchantQuote('success', {
+        amount: amountValue,
+        operator: selectedOperator?.value,
+        operatorLabel: selectedOperator?.label,
+        country: selectedCountryOption?.value,
+        destination,
+        responseStatus: response?.status
+      })
+
       setPaymentQuote(response)
       setSheetState({ isOpen: true, stage: 'summary' })
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      trackMerchantQuote('error', {
+        amount: Number(amount),
+        operator: operatorOptions[operatorIndex]?.value,
+        destination,
+        message: errorMessage
+      })
       console.error('Erreur lors du calcul des frais:', error)
       Taro.showToast({
         title: 'Impossible de calculer les frais',
@@ -836,6 +864,16 @@ export default function PaymentPage() {
   }
 
   const confirmTransfer = () => {
+    trackMerchantConfirm({
+      stage: 'summary_confirm',
+      amount,
+      operator: operatorOptions[operatorIndex]?.value,
+      reference:
+        paymentQuote?.transaction?.issuerTrxRef ??
+        paymentQuote?.transaction?.txnId ??
+        paymentQuote?.transaction?.code,
+      fees: paymentQuote?.fees?.feesPayerPaid
+    })
     setSheetState({ isOpen: false, stage: 'amount' })
   }
 
@@ -870,6 +908,12 @@ export default function PaymentPage() {
     }
 
     setPaymentQuote(null)
+    trackMerchantConfirm({
+      stage: 'form_valid',
+      amount,
+      operator: operatorOptions[operatorIndex]?.value,
+      country: countryOptions[countryIndex]?.value
+    })
     openAmountSheet()
   }
 
@@ -987,6 +1031,16 @@ export default function PaymentPage() {
         onKeyboardDelete={removeAmountDigit}
         onKeyboardSubmit={submitAmount}
         onBack={() => {
+          trackMerchantConfirm({
+            stage: 'summary_modify',
+            action: 'back_to_form',
+            amount,
+            operator: operatorOptions[operatorIndex]?.value,
+            reference:
+              paymentQuote?.transaction?.issuerTrxRef ??
+              paymentQuote?.transaction?.txnId ??
+              paymentQuote?.transaction?.code
+          })
           setPaymentQuote(null)
           setSheetState({ isOpen: false, stage: 'amount' })
         }}
