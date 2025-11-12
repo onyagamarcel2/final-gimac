@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { View, Text, Picker, Input, Button, Image } from '@tarojs/components'
-import type { PickerSelectorProps, InputProps } from '@tarojs/components'
+import type { PickerSelectorProps, InputProps, ButtonProps } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import {
   getCountries,
@@ -21,6 +21,7 @@ import {
   trackTransferQuote,
   trackTransferConfirm
 } from '../../utils/tracking'
+import { useWalletSource } from '../../hooks/useWalletSource'
 import './index.scss'
 
 interface SelectorOption {
@@ -33,8 +34,6 @@ interface SelectorOption {
 const COUNTRY_PLACEHOLDER: SelectorOption = { label: 'Country name', dialCode: '', emoji: '🌍' }
 const OPERATOR_PLACEHOLDER: SelectorOption = { label: 'Name of the operator' }
 const MIN_PHONE_DIGITS = 8
-const DEFAULT_WALLET_SOURCE = '696278344'
-
 const COUNTRY_METADATA: Record<string, { dialCode: string; emoji: string }> = {
   CM: { dialCode: '+237', emoji: '🇨🇲' },
   GA: { dialCode: '+241', emoji: '🇬🇦' },
@@ -134,6 +133,7 @@ interface ContactListButtonProps {
 interface TransferActionsProps {
   onConfirm?: () => void
   onCancel?: () => void
+  confirmButtonProps?: Partial<ButtonProps>
 }
 
 interface AmountSheetProps {
@@ -322,16 +322,24 @@ const ContactListButton = ({ icon, label, onClick }: ContactListButtonProps) => 
   </View>
 )
 
-const TransferActions = ({ onConfirm, onCancel }: TransferActionsProps) => (
-  <View className='transfer-actions'>
-    <Button className='transfer-button transfer-button--primary' onClick={onConfirm}>
-      Confirmer
-    </Button>
-    <Button className='transfer-button transfer-button--ghost' onClick={onCancel}>
-      Annuler
-    </Button>
-  </View>
-)
+const TransferActions = ({ onConfirm, onCancel, confirmButtonProps }: TransferActionsProps) => {
+  const { onClick: primaryOnClick, className: _ignoredClassName, ...restConfirmProps } = confirmButtonProps ?? {}
+
+  return (
+    <View className='transfer-actions'>
+      <Button
+        className='transfer-button transfer-button--primary'
+        onClick={primaryOnClick ?? onConfirm}
+        {...restConfirmProps}
+      >
+        Confirmer
+      </Button>
+      <Button className='transfer-button transfer-button--ghost' onClick={onCancel}>
+        Annuler
+      </Button>
+    </View>
+  )
+}
 
 interface AmountKeyboardProps {
   onDigit: (value: string) => void
@@ -594,6 +602,12 @@ export default function TransferPage() {
   const [cashoutQuote, setCashoutQuote] = useState<CashoutInitResponse | null>(null)
   const [isQuoteLoading, setIsQuoteLoading] = useState(false)
   const currency = 'FCFA'
+  const {
+    walletSource,
+    shouldRequestPhoneNumber,
+    handlePhoneNumberAuthorize,
+    isWalletSourceLoading
+  } = useWalletSource()
 
   useEffect(() => {
     let isMounted = true
@@ -809,6 +823,15 @@ export default function TransferPage() {
       return
     }
 
+    if (!walletSource) {
+      Taro.showToast({
+        title: 'Numéro expéditeur indisponible',
+        icon: 'none',
+        duration: 3000
+      })
+      return
+    }
+
     const destination = buildWalletDestination(phoneNumber, activeDialCode)
     if (!destination) {
       Taro.showToast({
@@ -827,7 +850,7 @@ export default function TransferPage() {
       const response = await initiateCashout({
         amount: amountValue,
         mno: mnoValue,
-        walletSource: DEFAULT_WALLET_SOURCE,
+        walletSource,
         walletDestination: destination
       })
 
@@ -881,6 +904,13 @@ export default function TransferPage() {
   const activeCountry = detectedCountry ?? selectedCountry
 
   const activeDialCode = normalizeDial(activeCountry?.dialCode ?? '')
+
+  const handlePhoneNumberRequest: NonNullable<ButtonProps['onGetPhoneNumber']> = async (event) => {
+    const result = await handlePhoneNumberAuthorize(event)
+    if (result === 'granted' || result === 'fallback') {
+      handleConfirm()
+    }
+  }
 
   const handleContactSelect = async () => {
     const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
@@ -1062,6 +1092,14 @@ export default function TransferPage() {
     }
   ]
 
+  const confirmButtonProps = shouldRequestPhoneNumber
+    ? ({
+        openType: 'getPhoneNumber' as ButtonProps['openType'],
+        onGetPhoneNumber: handlePhoneNumberRequest,
+        loading: isWalletSourceLoading
+      } as Partial<ButtonProps>)
+    : undefined
+
   return (
     <View className='transfer-page'>
       <View className='transfer-page__header'>
@@ -1092,7 +1130,11 @@ export default function TransferPage() {
           />
         </TransferSection>
 
-        <TransferActions onConfirm={handleConfirm} onCancel={closeAmountSheet} />
+        <TransferActions
+          onConfirm={shouldRequestPhoneNumber ? undefined : handleConfirm}
+          onCancel={closeAmountSheet}
+          confirmButtonProps={confirmButtonProps}
+        />
       </View>
 
       <AmountSheet
