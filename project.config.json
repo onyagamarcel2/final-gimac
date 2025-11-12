@@ -2,9 +2,9 @@
 	"miniprogramRoot": "dist/",
 	"projectname": "gimac",
 	"description": "",
-	"appid": "touristappid",
+	"appid": "mpeekbnwcwuhcpmn",
 	"setting": {
-		"urlCheck": false,
+		"urlCheck": true,
 		"es6": false,
 		"enhance": false,
 		"compileHotReLoad": false,

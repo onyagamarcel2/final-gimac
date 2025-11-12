@@ -883,6 +883,81 @@ export default function PaymentPage() {
 
   const activeDialCode = normalizeDial(activeCountry?.dialCode ?? '')
 
+  const handleContactSelect = async () => {
+    const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
+    const chooseContactAvailable = typeof Taro.chooseContact === 'function'
+    if (!isWeapp || !chooseContactAvailable) {
+      Taro.showToast({
+        title: 'Disponible uniquement sur WeChat',
+        icon: 'none',
+        duration: 3000
+      })
+      return
+    }
+
+    try {
+      const result = await Taro.chooseContact()
+      const rawNumber = result?.phoneNumber?.trim()
+      if (!rawNumber) {
+        Taro.showToast({
+          title: 'Numéro de contact introuvable',
+          icon: 'none',
+          duration: 3000
+        })
+        return
+      }
+
+      const sanitized = rawNumber.replace(/[^\d+]/g, '')
+      const hasDigits = /\d/.test(sanitized)
+      if (!hasDigits) {
+        Taro.showToast({
+          title: 'Numéro de contact invalide',
+          icon: 'none',
+          duration: 3000
+        })
+        return
+      }
+
+      const normalizedDial = activeDialCode
+      const alreadyMatchesDial = normalizedDial
+        ? dialCodeMatchesValue(sanitized, normalizedDial)
+        : false
+      const digitsOnly = sanitized.replace(/\D/g, '')
+
+      const normalizedContactNumber =
+        sanitized.startsWith('+') || alreadyMatchesDial
+          ? sanitized
+          : normalizedDial
+          ? `${normalizedDial}${digitsOnly}`
+          : normalizeDial(digitsOnly)
+
+      const formattedNumber = formatPhoneNumber(normalizedContactNumber)
+      const contactName =
+        typeof result.displayName === 'string' ? result.displayName.trim() : ''
+
+      setPaymentQuote(null)
+      setFormState((prev) => ({
+        ...prev,
+        phoneNumber: formattedNumber,
+        recipientName: contactName || prev.recipientName
+      }))
+    } catch (error) {
+      const errMsg =
+        typeof error === 'object' && error !== null && 'errMsg' in error
+          ? String((error as { errMsg?: string }).errMsg)
+          : ''
+      if (errMsg.includes('cancel')) {
+        return
+      }
+      console.error('Erreur lors de la sélection d’un contact:', error)
+      Taro.showToast({
+        title: 'Sélection du contact impossible',
+        icon: 'none',
+        duration: 3000
+      })
+    }
+  }
+
   const handleConfirm = () => {
     const hasCountry = countryIndex > 0 && Boolean(countryOptions[countryIndex])
     const hasOperator = operatorIndex > 0 && Boolean(operatorOptions[operatorIndex])
@@ -1011,7 +1086,11 @@ export default function PaymentPage() {
             onChange={handlePhoneChange}
           />
           <TransferDivider />
-          <ContactListButton icon={contactIcon} label='Liste des contacts' />
+          <ContactListButton
+            icon={contactIcon}
+            label='Liste des contacts'
+            onClick={handleContactSelect}
+          />
         </TransferSection>
 
         <TransferActions onConfirm={handleConfirm} onCancel={closeAmountSheet} />
