@@ -868,6 +868,7 @@ export default function PaymentPage() {
       setSheetState({ isOpen: true, stage: 'summary' })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error)
+      const isInsufficientFunds = errorMessage.includes('406')
       trackMerchantQuote('error', {
         amount: Number(amount),
         operator: operatorOptions[operatorIndex]?.value,
@@ -876,7 +877,7 @@ export default function PaymentPage() {
       })
       console.error('Erreur lors du calcul des frais:', error)
       Taro.showToast({
-        title: 'Impossible de calculer les frais',
+        title: isInsufficientFunds ? 'Solde insuffisant pour ce paiement' : 'Impossible de calculer les frais',
         icon: 'none',
         duration: 3000
       })
