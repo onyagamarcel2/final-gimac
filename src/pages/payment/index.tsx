@@ -384,11 +384,6 @@ const AmountSheet = ({
     ? `amount-sheet amount-sheet--open${isSummary ? ' amount-sheet--summary' : ''}`
     : 'amount-sheet'
 
-  const handleAmountInput: NonNullable<InputProps['onInput']> = (event) => {
-    const sanitized = event.detail.value.replace(/[^0-9]/g, '')
-    onAmountChange(sanitized)
-  }
-
   const formattedAmount = useMemo(() => {
     if (!amount) return ''
     return formatWithSpaces(amount)
@@ -486,8 +481,8 @@ const AmountSheet = ({
                   type='text'
                   value={formattedAmount}
                   placeholder='0'
-                  onInput={handleAmountInput}
-                  focus={isOpen}
+                  focus={false}
+                  disabled
                   maxLength={12}
                 />
                 <View className='amount-sheet__currency'>{currency}</View>
